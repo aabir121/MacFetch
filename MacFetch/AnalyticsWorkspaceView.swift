@@ -129,6 +129,6 @@ struct AnalyticsWorkspaceView: View {
     private func statusLabel(_ record: DownloadRecord) -> String { record.state == .downloading || record.state == .queued ? "In progress" : record.state.label }
     private func observedBytes(_ record: DownloadRecord) -> Int64 { record.state == .completed ? max(record.downloadedBytes, record.totalBytes) : max(0, record.downloadedBytes) }
     private func speed(_ value: Double?) -> String { guard let value else { return "—" }; return ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .file) + "/s" }
-    private func averageSpeed(_ record: DownloadRecord) -> Double? { let values = manager.samples.filter { $0.recordID == record.id && $0.speed > 0 }.map(\.speed); return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count) }
+    private func averageSpeed(_ record: DownloadRecord) -> Double? { manager.averageSpeeds[record.id] }
     private func duration(_ record: DownloadRecord) -> String { guard let start = record.startedAt, let end = record.completedAt else { return "—" }; return "\(Int(end.timeIntervalSince(start)))s" }
 }

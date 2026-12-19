@@ -130,18 +130,26 @@ struct ContentView: View {
                         TableColumn("Type") { record in Text(record.fileType).foregroundStyle(.secondary) }
                     }
                     .contextMenu(forSelectionType: UUID.self) { ids in
-                        if let record = filtered.first(where: { ids.contains($0.id) }) {
+                        let selectedRecords = filtered.filter { ids.contains($0.id) }
+                        let hasActionItems = selectedRecords.contains { $0.state == .downloading || $0.state == .queued || $0.state == .paused }
+                        if selectedRecords.count == 1, let record = selectedRecords.first {
+                            let fileExists = FileManager.default.fileExists(atPath: record.destinationURL.path)
                             Button("Show Details", systemImage: "chart.xyaxis.line") { selected = record; showingDownloadDetail = true }
+                            Button("Open") { manager.open(record) }
+                                .disabled(!fileExists)
+                            Button("Show in Finder") { manager.reveal(record) }
+                                .disabled(!fileExists)
+                            if hasActionItems {
+                                Divider()
+                            }
                         }
-                        Divider()
-                        let selectedRecords = records(for: ids)
                         if selectedRecords.contains(where: { $0.state == .downloading }) {
                             Button("Pause") { manager.pause(selectedRecords.filter { $0.state == .downloading }) }
                         }
                         if selectedRecords.contains(where: { $0.state == .queued || $0.state == .paused }) {
                             Button("Resume") { manager.resume(selectedRecords.filter { $0.state == .queued || $0.state == .paused }) }
                         }
-                        if selectedRecords.contains(where: { $0.state == .downloading || $0.state == .queued || $0.state == .paused }) {
+                        if hasActionItems {
                             Button("Stop", role: .destructive) { manager.cancel(selectedRecords.filter { $0.state == .downloading || $0.state == .queued || $0.state == .paused }) }
                         }
                     }
@@ -182,9 +190,8 @@ struct ContentView: View {
     private func stateColor(_ record: DownloadRecord) -> Color { record.state == .completed ? .green : record.state == .failed ? .red : record.state == .paused ? .orange : .secondary }
     private func sizeText(_ record: DownloadRecord) -> String { ByteCountFormatter.string(fromByteCount: max(record.totalBytes, record.downloadedBytes), countStyle: .file) }
     private func speedText(_ record: DownloadRecord) -> String {
-        let values = manager.samples.filter { $0.recordID == record.id && $0.speed > 0 }.map(\.speed)
-        guard !values.isEmpty else { return "—" }
-        return ByteCountFormatter.string(fromByteCount: Int64(values.reduce(0, +) / Double(values.count)), countStyle: .file) + "/s"
+        guard let avg = manager.averageSpeeds[record.id], avg > 0 else { return "—" }
+        return ByteCountFormatter.string(fromByteCount: Int64(avg), countStyle: .file) + "/s"
     }
     private func elapsedText(_ record: DownloadRecord) -> String {
         guard record.state == .downloading, let start = record.startedAt else { return "—" }
@@ -220,7 +227,7 @@ struct DownloadGroup: Identifiable {
 
 struct DownloadRow: View {
     @EnvironmentObject private var manager: DownloadManager; let record: DownloadRecord; @Binding var selected: DownloadRecord?
-    var body: some View { HStack { Image(systemName: record.state == .completed ? "doc.fill" : record.state == .failed ? "exclamationmark.circle" : "arrow.down.doc").font(.title2).foregroundStyle(record.state == .failed ? Color.red : Color.accentColor); VStack(alignment: .leading) { Text(record.fileName).lineLimit(1).help(record.fileName); if record.state == .downloading || record.state == .queued || record.state == .paused { ProgressView(value: record.progress) }; Text("\(Int(record.progress * 100))% • \(record.state.label)").font(.caption).foregroundStyle(record.state == .failed ? Color.red : Color.secondary); if let errorMessage = record.errorMessage, record.state == .failed { Text(errorMessage).font(.caption2).foregroundStyle(Color.red).lineLimit(2) } }; Spacer(); if record.state == .downloading { Button("Pause", systemImage: "pause.fill") { manager.pause(record) }.buttonStyle(.borderless) } else if record.state == .paused || record.state == .queued { Button("Start", systemImage: "play.fill") { manager.start(record) }.buttonStyle(.borderless) } else if record.state == .failed { Button("Retry", systemImage: "arrow.clockwise") { manager.retry(record) }.buttonStyle(.borderless) } }.padding(.vertical, 6).contentShape(Rectangle()).onTapGesture { selected = record }.contextMenu { if record.state == .completed { Button("Reveal in Finder") { manager.reveal(record) }; Button("Open") { manager.open(record) } }; if record.state == .failed || record.state == .paused { Button("Retry") { manager.retry(record) } }; if record.state == .downloading { Button("Cancel", role: .destructive) { manager.cancel(record) } }; Button("Remove from list", role: .destructive) { manager.remove(record) } } }
+    var body: some View { HStack { Image(systemName: record.state == .completed ? "doc.fill" : record.state == .failed ? "exclamationmark.circle" : "arrow.down.doc").font(.title2).foregroundStyle(record.state == .failed ? Color.red : Color.accentColor); VStack(alignment: .leading) { Text(record.fileName).lineLimit(1).help(record.fileName); if record.state == .downloading || record.state == .queued || record.state == .paused { ProgressView(value: record.progress) }; Text("\(Int(record.progress * 100))% • \(record.state.label)").font(.caption).foregroundStyle(record.state == .failed ? Color.red : Color.secondary); if let errorMessage = record.errorMessage, record.state == .failed { Text(errorMessage).font(.caption2).foregroundStyle(Color.red).lineLimit(2) } }; Spacer(); if record.state == .downloading { Button("Pause", systemImage: "pause.fill") { manager.pause(record) }.buttonStyle(.borderless) } else if record.state == .paused || record.state == .queued { Button("Start", systemImage: "play.fill") { manager.start(record) }.buttonStyle(.borderless) } else if record.state == .failed { Button("Retry", systemImage: "arrow.clockwise") { manager.retry(record) }.buttonStyle(.borderless) } }.padding(.vertical, 6).contentShape(Rectangle()).onTapGesture { selected = record }.contextMenu { Button("Open") { manager.open(record) }; Button("Show in Finder") { manager.reveal(record) }; if record.state == .failed || record.state == .paused { Button("Retry") { manager.retry(record) } }; if record.state == .downloading { Button("Cancel", role: .destructive) { manager.cancel(record) } }; Button("Remove from list", role: .destructive) { manager.remove(record) } } }
 }
 
 struct AddDownloadView: View {

@@ -10,6 +10,7 @@ final class DownloadManager: ObservableObject {
     @Published var totalSpeed: Double = 0
     @Published var speedSamples: [Double] = []
     @Published var connectionStats: [UUID: DownloadConnectionSnapshot] = [:]
+    @Published private(set) var averageSpeeds: [UUID: Double] = [:]
     @Published private(set) var rateLimit: DownloadRateLimit
     @Published private(set) var maxConnections: Int
     var maxConcurrentDownloads = 3
@@ -17,6 +18,8 @@ final class DownloadManager: ObservableObject {
     private let engine = SegmentDownloader()
     private var jobs: [UUID: Task<Void, Never>] = [:]
     private var lastBytes: [UUID: Int64] = [:]
+    private var speedSums: [UUID: Double] = [:]
+    private var speedCounts: [UUID: Int] = [:]
     private var lastTick = Date()
     private var lastProgressUpdate = Date.distantPast
     var activeCount: Int { jobs.count }
@@ -38,7 +41,23 @@ final class DownloadManager: ObservableObject {
     }
     func refresh(loadSamples: Bool = false) {
         let fetched = (try? context.fetch(FetchDescriptor<DownloadRecord>(sortBy: [SortDescriptor(\DownloadRecord.createdAt)]))) ?? []
-        if loadSamples { samples = (try? context.fetch(FetchDescriptor<DownloadSample>(sortBy: [SortDescriptor(\DownloadSample.timestamp)]))) ?? [] }
+        if loadSamples {
+            let fetchedSamples = (try? context.fetch(FetchDescriptor<DownloadSample>(sortBy: [SortDescriptor(\DownloadSample.timestamp)]))) ?? []
+            samples = fetchedSamples
+            var sums: [UUID: Double] = [:]
+            var counts: [UUID: Int] = [:]
+            for sample in fetchedSamples where sample.speed > 0 {
+                sums[sample.recordID, default: 0] += sample.speed
+                counts[sample.recordID, default: 0] += 1
+            }
+            speedSums = sums
+            speedCounts = counts
+            averageSpeeds = sums.reduce(into: [:]) { result, entry in
+                if let count = counts[entry.key], count > 0 {
+                    result[entry.key] = entry.value / Double(count)
+                }
+            }
+        }
         var repaired = false
         for record in fetched where record.state == .failed && isCompleteOnDisk(record) {
             record.state = .completed
@@ -100,5 +119,42 @@ final class DownloadManager: ObservableObject {
         return fileSize.int64Value >= record.totalBytes
     }
     private func resumeRecoverable() { for record in records where record.state == .downloading { record.state = .queued }; startQueued() }
-    private func tick() async { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); let now = Date(); let elapsed = now.timeIntervalSince(lastTick); totalSpeed = elapsed > 0 ? Double(records.reduce(0) { $0 + ($1.downloadedBytes - (lastBytes[$1.id] ?? $1.downloadedBytes)) }) / elapsed : 0; speedSamples.append(totalSpeed); if speedSamples.count > 30 { speedSamples.removeFirst() }; for record in records { let previous = lastBytes[record.id] ?? record.downloadedBytes; let delta = max(0, record.downloadedBytes - previous); if record.state == .downloading { let speed = elapsed > 0 ? Double(delta) / elapsed : 0; record.peakSpeed = max(record.peakSpeed ?? 0, speed); let sample = DownloadSample(recordID: record.id, timestamp: now, downloadedBytes: record.downloadedBytes, speed: speed, state: record.state); context.insert(sample); samples.append(sample) }; lastBytes[record.id] = record.downloadedBytes }; lastTick = now; save(); refresh() } }
+    private func tick() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            let now = Date()
+            let elapsed = now.timeIntervalSince(lastTick)
+            let hasActive = records.contains { $0.state == .downloading }
+            if hasActive {
+                let speedSum = elapsed > 0 ? Double(records.reduce(0) { $0 + max(0, $1.downloadedBytes - (lastBytes[$1.id] ?? $1.downloadedBytes)) }) / elapsed : 0
+                totalSpeed = speedSum
+                speedSamples.append(speedSum)
+                if speedSamples.count > 30 { speedSamples.removeFirst() }
+                for record in records {
+                    let previous = lastBytes[record.id] ?? record.downloadedBytes
+                    let delta = max(0, record.downloadedBytes - previous)
+                    if record.state == .downloading {
+                        let speed = elapsed > 0 ? Double(delta) / elapsed : 0
+                        record.peakSpeed = max(record.peakSpeed ?? 0, speed)
+                        let sample = DownloadSample(recordID: record.id, timestamp: now, downloadedBytes: record.downloadedBytes, speed: speed, state: record.state)
+                        context.insert(sample)
+                        samples.append(sample)
+                        if speed > 0 {
+                            speedSums[record.id, default: 0] += speed
+                            speedCounts[record.id, default: 0] += 1
+                            averageSpeeds[record.id] = speedSums[record.id, default: 0] / Double(speedCounts[record.id, default: 1])
+                        }
+                    }
+                    lastBytes[record.id] = record.downloadedBytes
+                }
+                lastTick = now
+                save()
+                refresh()
+            } else {
+                if totalSpeed != 0 { totalSpeed = 0 }
+                for record in records { lastBytes[record.id] = record.downloadedBytes }
+                lastTick = now
+            }
+        }
+    }
 }
