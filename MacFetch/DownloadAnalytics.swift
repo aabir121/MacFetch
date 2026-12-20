@@ -72,7 +72,7 @@ struct DownloadAnalytics {
                 return (bytes, interval)
             }
         }
-        let observedBytes = observedPairs.reduce(Int64(0)) { $0 + $1.0 }
+        let totalObservedBytes = observedPairs.reduce(Int64(0)) { $0 + $1.0 }
         let observedTime = observedPairs.reduce(0.0) { $0 + $1.1 }
         let speeds = activeSamples.map(\.speed)
         let durations = matching.compactMap { record -> TimeInterval? in
@@ -85,7 +85,7 @@ struct DownloadAnalytics {
             completedCount: completed,
             startedCount: started,
             totalBytes: totalBytes,
-            averageSpeed: observedTime > 0 ? Double(observedBytes) / observedTime : nil,
+            averageSpeed: observedTime > 0 ? Double(totalObservedBytes) / observedTime : nil,
             peakSpeed: speeds.max(),
             lowSpeed: speeds.min(),
             successRate: started > 0 ? Double(startedRecords.filter { $0.state == .completed }.count) / Double(started) : nil,
