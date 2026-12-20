@@ -75,6 +75,19 @@ fn write_manifest(install_dir: &str) -> io::Result<()> {
     std::fs::write(manifest_path, json)
 }
 
+fn is_supported_url(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://") || url.starts_with("magnet:")
+}
+
+fn build_target_url(url: &str, filename: Option<&str>) -> String {
+    let mut target = format!("macfetch://add?url={}", urlencoding::encode(url));
+    if let Some(filename) = filename.filter(|s| !s.is_empty()) {
+        target.push_str("&filename=");
+        target.push_str(&urlencoding::encode(filename));
+    }
+    target
+}
+
 fn launch_target(target: &str) {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -94,7 +107,10 @@ fn launch_target(target: &str) {
     #[cfg(target_os = "windows")]
     {
         let _ = Command::new("cmd")
-            .args(["/C", "start", "", target])
+            .arg("/C")
+            .arg("start")
+            .arg("")
+            .arg(format!("\"{target}\""))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -124,8 +140,8 @@ fn main() {
 
     while let Ok(Some(msg)) = read_message() {
         let url = msg.url.unwrap_or_default();
-        let valid = msg.msg_type.as_deref() == Some("download")
-            && (url.starts_with("http://") || url.starts_with("https://"));
+        let valid_type = matches!(msg.msg_type.as_deref(), Some("download") | Some("torrent"));
+        let valid = valid_type && is_supported_url(&url);
 
         if !valid {
             let _ = write_message(&NativeResponse {
@@ -135,16 +151,35 @@ fn main() {
             continue;
         }
 
-        let mut target = format!("macfetch://add?url={}", urlencoding::encode(&url));
-        if let Some(filename) = msg.filename.filter(|s| !s.is_empty()) {
-            target.push_str("&filename=");
-            target.push_str(&urlencoding::encode(&filename));
-        }
-
+        let target = build_target_url(&url, msg.filename.as_deref());
         launch_target(&target);
         let _ = write_message(&NativeResponse {
             ok: true,
             error: None,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_http_https_and_magnet_urls() {
+        assert!(is_supported_url("https://example.com/file.torrent"));
+        assert!(is_supported_url("http://example.com/file.zip"));
+        assert!(is_supported_url("magnet:?xt=urn:btih:abc&dn=example"));
+        assert!(!is_supported_url("ftp://example.com/file"));
+        assert!(!is_supported_url(""));
+    }
+
+    #[test]
+    fn builds_deep_link_with_encoded_magnet_and_filename() {
+        let target = build_target_url(
+            "magnet:?xt=urn:btih:abc&dn=My File",
+            Some("My File.torrent"),
+        );
+        assert!(target.starts_with("macfetch://add?url=magnet%3A%3Fxt%3Durn%3Abtih%3Aabc"));
+        assert!(target.contains("&filename=My%20File.torrent"));
     }
 }

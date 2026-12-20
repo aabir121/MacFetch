@@ -22,7 +22,9 @@ while True:
     if message is None:
         break
     url = message.get("url", "")
-    if message.get("type") == "download" and url.startswith(("http://", "https://")):
+    valid_type = message.get("type") in ("download", "torrent")
+    valid_url = url.startswith(("http://", "https://", "magnet:"))
+    if valid_type and valid_url:
         target = "macfetch://add?url=" + quote(url, safe="")
         filename = message.get("filename", "")
         if filename:

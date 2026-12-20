@@ -14,19 +14,29 @@ import {
   DownloadPreferences,
   DownloadRecord,
   RATE_LIMIT_PRESETS,
+  TorrentStatusEvent,
   formatBytes,
+  formatCount,
   formatDuration,
+  formatRatio,
   formatSpeed,
-  getFileType,
+  recordFileType,
 } from "../types";
 
-export type FilterKind = "all" | "active" | "completed" | "paused" | "failed";
+export type FilterKind =
+  | "all"
+  | "active"
+  | "completed"
+  | "paused"
+  | "failed"
+  | "torrents";
 export type SortKind = "newest" | "oldest" | "name";
 export type GroupKind = "none" | "type" | "day";
 
 interface DownloadsTableProps {
   records: DownloadRecord[];
   speeds: Record<string, number>;
+  torrentStatuses: Record<string, TorrentStatusEvent>;
   preferences: DownloadPreferences;
   selectedIds: Set<string>;
   inspectedId: string | null;
@@ -47,8 +57,11 @@ interface DownloadsTableProps {
 
 const STATE_BADGE: Record<string, { bg: string; fg: string; label: string }> = {
   queued: { bg: "#27272a", fg: "#d4d4d8", label: "Queued" },
+  metadata: { bg: "#334155", fg: "#e0f2fe", label: "Fetching metadata" },
+  verifying: { bg: "#3f3f46", fg: "#fde68a", label: "Verifying" },
   downloading: { bg: "#1d4ed8", fg: "#dbeafe", label: "Downloading" },
   paused: { bg: "#854d0e", fg: "#fef08a", label: "Paused" },
+  seeding: { bg: "#0f766e", fg: "#ccfbf1", label: "Seeding" },
   completed: { bg: "#15803d", fg: "#dcfce7", label: "Completed" },
   failed: { bg: "#991b1b", fg: "#fee2e2", label: "Failed" },
   cancelled: { bg: "#3f3f46", fg: "#a1a1aa", label: "Cancelled" },
@@ -57,6 +70,7 @@ const STATE_BADGE: Record<string, { bg: string; fg: string; label: string }> = {
 export function DownloadsTable({
   records,
   speeds,
+  torrentStatuses,
   preferences,
   selectedIds,
   inspectedId,
@@ -81,7 +95,19 @@ export function DownloadsTable({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = records.filter((r) => {
-      if (filter === "active" && r.state !== "downloading" && r.state !== "queued") return false;
+      if (filter === "torrents" && r.kind !== "torrent") return false;
+      if (
+        filter === "active" &&
+        ![
+          "downloading",
+          "queued",
+          "metadata",
+          "verifying",
+          "seeding",
+        ].includes(r.state)
+      ) {
+        return false;
+      }
       if (filter === "completed" && r.state !== "completed") return false;
       if (filter === "paused" && r.state !== "paused") return false;
       if (filter === "failed" && r.state !== "failed") return false;
@@ -105,7 +131,7 @@ export function DownloadsTable({
     for (const r of filtered) {
       const key =
         groupBy === "type"
-          ? getFileType(r.fileName)
+          ? recordFileType(r)
           : new Date(r.createdAt * 1000).toLocaleDateString();
       const arr = map.get(key) ?? [];
       arr.push(r);
@@ -228,6 +254,8 @@ export function DownloadsTable({
               <th style={{ width: 150 }}>Progress</th>
               <th>Size</th>
               <th>Speed</th>
+              <th>Upload / Ratio</th>
+              <th>Peers / Seeders</th>
               <th>Elapsed</th>
               <th>ETA</th>
               <th>Type</th>
@@ -239,7 +267,7 @@ export function DownloadsTable({
               <>
                 {group.label && (
                   <tr key={`group-${group.label}`} className="group-row">
-                    <td colSpan={10}>{group.label}</td>
+                    <td colSpan={12}>{group.label}</td>
                   </tr>
                 )}
                 {group.items.map((r) => {
@@ -259,7 +287,25 @@ export function DownloadsTable({
                     r.state === "downloading" && speed > 0 && r.totalBytes > r.downloadedBytes
                       ? (r.totalBytes - r.downloadedBytes) / speed
                       : null;
+                  const isTorrent = r.kind === "torrent";
+                  const torrentStatus = torrentStatuses[r.id];
                   const isInspected = inspectedId === r.id;
+                  const canPause = [
+                    "downloading",
+                    "metadata",
+                    "verifying",
+                    "seeding",
+                  ].includes(r.state);
+                  const canStop =
+                    isTorrent &&
+                    [
+                      "queued",
+                      "metadata",
+                      "verifying",
+                      "downloading",
+                      "paused",
+                      "seeding",
+                    ].includes(r.state);
 
                   return (
                     <tr
@@ -286,7 +332,10 @@ export function DownloadsTable({
                         </span>
                       </td>
                       <td className="filename-cell" title={r.urlString}>
-                        <div className="filename-main">{r.fileName}</div>
+                        <div className="filename-main">
+                          {isTorrent && <span className="kind-badge">Torrent</span>}
+                          {r.fileName}
+                        </div>
                         {r.errorMessage && (
                           <div className="filename-err">{r.errorMessage}</div>
                         )}
@@ -308,16 +357,30 @@ export function DownloadsTable({
                           : formatBytes(r.downloadedBytes)}
                       </td>
                       <td>{r.state === "downloading" ? formatSpeed(speed) : "—"}</td>
+                      <td>
+                        {isTorrent
+                          ? `${formatSpeed(torrentStatus?.uploadSpeed ?? null)} · ${formatRatio(
+                              torrentStatus?.ratio
+                            )}`
+                          : "—"}
+                      </td>
+                      <td>
+                        {isTorrent
+                          ? `${formatCount(torrentStatus?.peers)} / ${formatCount(
+                              torrentStatus?.seeders
+                            )}`
+                          : "—"}
+                      </td>
                       <td>{formatDuration(elapsed)}</td>
                       <td>{formatDuration(eta)}</td>
-                      <td>{getFileType(r.fileName)}</td>
+                      <td>{recordFileType(r)}</td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <div className="row-actions">
-                          {r.state === "downloading" ? (
+                          {canPause ? (
                             <button
                               className="icon-btn"
                               onClick={() => onPause([r.id])}
-                              title="Pause"
+                              title={r.state === "seeding" ? "Pause seeding" : "Pause"}
                             >
                               <Pause size={13} />
                             </button>
@@ -338,6 +401,15 @@ export function DownloadsTable({
                               <RotateCcw size={13} />
                             </button>
                           ) : null}
+                          {canStop && (
+                            <button
+                              className="icon-btn"
+                              onClick={() => onCancel([r.id])}
+                              title={r.state === "seeding" ? "Stop seeding" : "Stop"}
+                            >
+                              <Square size={13} />
+                            </button>
+                          )}
                           <button
                             className="icon-btn"
                             onClick={() => onReveal(r.destinationPath)}
@@ -361,9 +433,9 @@ export function DownloadsTable({
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={10} className="empty-state">
-                  No downloads match the current filter. Drop a URL here or click{" "}
-                  <strong>Add URL</strong>.
+                <td colSpan={12} className="empty-state">
+                  No downloads match the current filter. Drop a URL, magnet link, or
+                  .torrent file here or click <strong>Add URL</strong>.
                 </td>
               </tr>
             )}

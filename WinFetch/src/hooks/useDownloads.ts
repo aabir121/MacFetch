@@ -10,6 +10,8 @@ import {
   DownloadRecord,
   DownloadSample,
   ProgressEvent,
+  TorrentFileInfo,
+  TorrentStatusEvent,
 } from "../types";
 
 export function useDownloads() {
@@ -20,10 +22,18 @@ export function useDownloads() {
     rateLimitBps: 0,
     maxConnections: 8,
     askBeforeCapturedDownload: true,
+    uploadRateLimitBps: 0,
+    seedStopPolicy: "stop_on_complete",
+    seedTargetRatio: 1.0,
+    torrentListenPort: 0,
+    torrentDhtEnabled: true,
+    torrentAskFileSelection: true,
+    torrentRegisterOsHandler: false,
   });
   const [speeds, setSpeeds] = useState<Record<string, number>>({});
   const [speedHistory, setSpeedHistory] = useState<Record<string, { t: number; speed: number }[]>>({});
   const [connections, setConnections] = useState<Record<string, DownloadConnectionSnapshot>>({});
+  const [torrentStatuses, setTorrentStatuses] = useState<Record<string, TorrentStatusEvent>>({});
   const [pendingCapture, setPendingCapture] = useState<CapturePayload | null>(null);
 
   const refreshAll = useCallback(async () => {
@@ -74,6 +84,17 @@ export function useDownloads() {
       listen<string[]>("download:removed", ({ payload }) => {
         const removed = new Set(payload);
         setRecords((prev) => prev.filter((r) => !removed.has(r.id)));
+        setTorrentStatuses((prev) => {
+          const next = { ...prev };
+          for (const id of payload) delete next[id];
+          return next;
+        });
+      })
+    );
+
+    unsubs.push(
+      listen<TorrentStatusEvent>("torrent:status", ({ payload }) => {
+        setTorrentStatuses((prev) => ({ ...prev, [payload.id]: payload }));
       })
     );
 
@@ -128,6 +149,27 @@ export function useDownloads() {
     []
   );
 
+  const addTorrentFile = useCallback(
+    async (path: string, destinationFolder?: string) => {
+      return invoke<DownloadRecord>("add_torrent_file", {
+        path,
+        destinationFolder: destinationFolder || null,
+      });
+    },
+    []
+  );
+
+  const getTorrentFiles = useCallback(async (id: string) => {
+    return invoke<TorrentFileInfo[]>("get_torrent_files", { id });
+  }, []);
+
+  const setTorrentFiles = useCallback(
+    async (id: string, selectedIndices: number[]) => {
+      await invoke("set_torrent_files", { id, selectedIndices });
+    },
+    []
+  );
+
   const pauseDownloads = useCallback(async (ids: string[]) => {
     await invoke("pause_downloads", { ids });
   }, []);
@@ -144,8 +186,8 @@ export function useDownloads() {
     await invoke("retry_downloads", { ids });
   }, []);
 
-  const removeDownloads = useCallback(async (ids: string[]) => {
-    await invoke("remove_downloads", { ids });
+  const removeDownloads = useCallback(async (ids: string[], deleteFiles = false) => {
+    await invoke("remove_downloads", { ids, deleteFiles });
   }, []);
 
   const updatePreferences = useCallback(async (next: DownloadPreferences) => {
@@ -168,10 +210,14 @@ export function useDownloads() {
     speeds,
     speedHistory,
     connections,
+    torrentStatuses,
     pendingCapture,
     setPendingCapture,
     refreshAll,
     addDownload,
+    addTorrentFile,
+    getTorrentFiles,
+    setTorrentFiles,
     pauseDownloads,
     resumeDownloads,
     cancelDownloads,

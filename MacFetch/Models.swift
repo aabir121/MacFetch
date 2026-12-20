@@ -5,6 +5,13 @@ enum DownloadPreferences {
     static let downloadLocationKey = "downloadLocationPath"
     static let rateLimitKey = "downloadRateLimit"
     static let maxConnectionsKey = "downloadMaxConnections"
+    static let uploadRateLimitKey = "torrentUploadRateLimit"
+    static let seedStopPolicyKey = "torrentSeedStopPolicy"
+    static let seedTargetRatioKey = "torrentSeedTargetRatio"
+    static let torrentListenPortKey = "torrentListenPort"
+    static let torrentDhtEnabledKey = "torrentDhtEnabled"
+    static let torrentAskFileSelectionKey = "torrentAskFileSelection"
+    static let registerTorrentHandlerKey = "registerTorrentHandler"
 
     static var defaultFolder: URL {
         FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
@@ -15,6 +22,33 @@ enum DownloadPreferences {
             return defaultFolder
         }
         return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    static var uploadRateLimitBps: Double {
+        UserDefaults.standard.double(forKey: uploadRateLimitKey)
+    }
+
+    static var seedStopPolicy: String {
+        UserDefaults.standard.string(forKey: seedStopPolicyKey) ?? "stop_on_complete"
+    }
+
+    static var seedTargetRatio: Double {
+        let stored = UserDefaults.standard.object(forKey: seedTargetRatioKey) as? Double
+        return stored ?? 1.0
+    }
+
+    static var torrentListenPort: Int {
+        UserDefaults.standard.integer(forKey: torrentListenPortKey)
+    }
+
+    static var torrentDhtEnabled: Bool {
+        guard UserDefaults.standard.object(forKey: torrentDhtEnabledKey) != nil else { return true }
+        return UserDefaults.standard.bool(forKey: torrentDhtEnabledKey)
+    }
+
+    static var torrentAskFileSelection: Bool {
+        guard UserDefaults.standard.object(forKey: torrentAskFileSelectionKey) != nil else { return true }
+        return UserDefaults.standard.bool(forKey: torrentAskFileSelectionKey)
     }
 }
 
@@ -52,11 +86,47 @@ enum DownloadRateLimit: Identifiable {
     }
 }
 
+enum DownloadKind: String, Codable {
+    case http, torrent
+}
+
 enum DownloadState: String, Codable, CaseIterable {
-    case queued, downloading, paused, completed, failed, cancelled
+    case queued, metadata, verifying, downloading, paused, seeding, completed, failed, cancelled
+
+    init(torrentState: String) {
+        switch torrentState {
+        case "metadata": self = .metadata
+        case "verifying": self = .verifying
+        case "queued": self = .queued
+        case "downloading": self = .downloading
+        case "paused": self = .paused
+        case "seeding": self = .seeding
+        case "completed": self = .completed
+        case "failed": self = .failed
+        case "cancelled": self = .cancelled
+        default: self = .downloading
+        }
+    }
 
     var label: String {
-        switch self { case .queued: return "Queued"; case .downloading: return "Downloading"; case .paused: return "Paused"; case .completed: return "Completed"; case .failed: return "Failed"; case .cancelled: return "Cancelled" }
+        switch self {
+        case .queued: return "Queued"
+        case .metadata: return "Fetching metadata"
+        case .verifying: return "Verifying"
+        case .downloading: return "Downloading"
+        case .paused: return "Paused"
+        case .seeding: return "Seeding"
+        case .completed: return "Completed"
+        case .failed: return "Failed"
+        case .cancelled: return "Cancelled"
+        }
+    }
+
+    var isActiveTorrentState: Bool {
+        switch self {
+        case .queued, .metadata, .verifying, .downloading, .seeding: return true
+        default: return false
+        }
     }
 }
 
@@ -74,20 +144,32 @@ final class DownloadRecord {
     var completedAt: Date?
     var peakSpeed: Double?
     var errorMessage: String?
+    // Torrent additions are optional for lightweight migration of existing SwiftData stores.
+    var kindRaw: String?
+    var infoHash: String?
+    var uploadedBytesValue: Int64?
 
-    init(url: URL, destination: URL, fileName: String? = nil) {
+    init(url: URL, destination: URL, fileName: String? = nil, kind: DownloadKind = .http) {
         id = UUID(); urlString = url.absoluteString
         self.fileName = fileName ?? url.lastPathComponent.nilIfEmpty ?? "download"
         destinationPath = destination.path; stateRaw = DownloadState.queued.rawValue
         totalBytes = 0; downloadedBytes = 0; createdAt = .now
         startedAt = nil; completedAt = nil; peakSpeed = nil
+        kindRaw = kind.rawValue
+        infoHash = nil
+        uploadedBytesValue = 0
     }
 
     var url: URL? { URL(string: urlString) }
     var destinationURL: URL { URL(fileURLWithPath: destinationPath) }
     var state: DownloadState { get { DownloadState(rawValue: stateRaw) ?? .queued } set { stateRaw = newValue.rawValue } }
+    var kind: DownloadKind { get { DownloadKind(rawValue: kindRaw ?? "http") ?? .http } set { kindRaw = newValue.rawValue } }
+    var isTorrent: Bool { kind == .torrent }
+    var uploadedBytes: Int64 { get { uploadedBytesValue ?? 0 } set { uploadedBytesValue = newValue } }
     var progress: Double { totalBytes > 0 ? min(1, Double(downloadedBytes) / Double(totalBytes)) : 0 }
+    var uploadRatio: Double { totalBytes > 0 ? Double(uploadedBytes) / Double(totalBytes) : 0 }
     var fileType: String {
+        if isTorrent { return "TORRENT" }
         let extensionName = URL(fileURLWithPath: fileName).pathExtension
         return extensionName.isEmpty ? "Other" : extensionName.uppercased()
     }
