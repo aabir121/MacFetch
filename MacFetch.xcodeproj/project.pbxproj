@@ -15,6 +15,7 @@
 		000000000000000000000057 /* DownloadAnalytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000037 /* DownloadAnalytics.swift */; };
 		000000000000000000000058 /* AnalyticsDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000038 /* AnalyticsDashboardView.swift */; };
 		000000000000000000000059 /* AnalyticsWorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000039 /* AnalyticsWorkspaceView.swift */; };
+		00000000000000000000005A /* TorrentClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003A /* TorrentClient.swift */; };
 		000000000000000000000055 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000035 /* Assets.xcassets */; };
 		000000000000000000000056 /* macfetch-native-host in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000036 /* macfetch-native-host */; };
 /* End PBXBuildFile section */
@@ -30,6 +31,7 @@
 		000000000000000000000037 /* DownloadAnalytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFetch/DownloadAnalytics.swift; sourceTree = "<group>"; };
 		000000000000000000000038 /* AnalyticsDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFetch/AnalyticsDashboardView.swift; sourceTree = "<group>"; };
 		000000000000000000000039 /* AnalyticsWorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFetch/AnalyticsWorkspaceView.swift; sourceTree = "<group>"; };
+		00000000000000000000003A /* TorrentClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFetch/TorrentClient.swift; sourceTree = "<group>"; };
 		000000000000000000000040 /* MacFetch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacFetch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -67,6 +69,7 @@
 				000000000000000000000037 /* DownloadAnalytics.swift */,
 				000000000000000000000038 /* AnalyticsDashboardView.swift */,
 				000000000000000000000039 /* AnalyticsWorkspaceView.swift */,
+				00000000000000000000003A /* TorrentClient.swift */,
 				000000000000000000000035 /* Assets.xcassets */,
 				000000000000000000000036 /* macfetch-native-host */,
 				000000000000000000000003 /* Products */,
@@ -91,6 +94,7 @@
 				000000000000000000000021 /* Sources */,
 				000000000000000000000022 /* Frameworks */,
 				000000000000000000000023 /* Resources */,
+				000000000000000000000024 /* Bundle fetch-torrentd */,
 			);
 			buildRules = (
 			);
@@ -139,10 +143,30 @@
 				000000000000000000000057 /* DownloadAnalytics.swift in Sources */,
 				000000000000000000000058 /* AnalyticsDashboardView.swift in Sources */,
 				000000000000000000000059 /* AnalyticsWorkspaceView.swift in Sources */,
+				00000000000000000000005A /* TorrentClient.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		000000000000000000000024 /* Bundle fetch-torrentd */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle fetch-torrentd";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fetch-torrentd",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -euo pipefail\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif command -v cargo >/dev/null 2>&1; then\n  cargo build --release --manifest-path \"$SRCROOT/TorrentEngine/Cargo.toml\"\nfi\nBIN=\"$SRCROOT/TorrentEngine/target/release/fetch-torrentd\"\nif [ ! -x \"$BIN\" ]; then\n  echo \"error: fetch-torrentd missing. Install Rust or build TorrentEngine with cargo build --release.\" >&2\n  exit 1\nfi\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nmkdir -p \"$DEST\"\ncp \"$BIN\" \"$DEST/fetch-torrentd\"\nchmod +x \"$DEST/fetch-torrentd\"\nif [ -n \"${EXPANDED_CODE_SIGN_IDENTITY:-}\" ] && [ \"${CODE_SIGNING_ALLOWED:-YES}\" != \"NO\" ]; then\n  codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none \"$DEST/fetch-torrentd\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
 		000000000000000000000011 /* Debug */ = {
@@ -154,6 +178,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				DEVELOPMENT_TEAM = "";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = MacFetch/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.MacFetch;
@@ -172,6 +197,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
 				DEVELOPMENT_TEAM = "";
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = MacFetch/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.MacFetch;

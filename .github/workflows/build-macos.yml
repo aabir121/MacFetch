@@ -1,0 +1,59 @@
+name: Build MacFetch (macOS)
+
+on:
+  push:
+    branches: [main, feat-widows_app, aabir121/feat/widows_app]
+    paths:
+      - "MacFetch/**"
+      - "MacFetch.xcodeproj/**"
+      - "TorrentEngine/**"
+      - ".github/workflows/build-macos.yml"
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            TorrentEngine -> target
+
+      - name: Run TorrentEngine unit tests
+        run: cargo test --manifest-path TorrentEngine/Cargo.toml
+
+      - name: Build fetch-torrentd (host architecture)
+        run: cargo build --release --manifest-path TorrentEngine/Cargo.toml
+
+      - name: Build MacFetch
+        run: |
+          xcodebuild \
+            -project MacFetch.xcodeproj \
+            -scheme MacFetch \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Verify bundled fetch-torrentd and ad-hoc signing
+        run: |
+          APP="build/Build/Products/Release/MacFetch.app"
+          test -x "$APP/Contents/Resources/fetch-torrentd"
+          lipo -archs "$APP/Contents/Resources/fetch-torrentd"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv --verbose=4 "$APP/Contents/Resources/fetch-torrentd"
+          ditto -c -k --keepParent "$APP" MacFetch-macOS.zip
+
+      - name: Upload MacFetch app
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacFetch-macOS
+          path: MacFetch-macOS.zip

@@ -1,6 +1,7 @@
 # Xcode
 DerivedData/
 build/
+target/
 *.xcuserstate
 xcuserdata/
 

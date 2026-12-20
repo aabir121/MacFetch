@@ -112,6 +112,126 @@ export function SettingsModal({
           <span>Ask before downloading captured files from Chrome</span>
         </label>
 
+        <div className="settings-section-title">BitTorrent</div>
+
+        <label className="field">
+          <span>Upload Rate Limit</span>
+          <select
+            className="select"
+            value={draft.uploadRateLimitBps}
+            onChange={(e) =>
+              setDraft((d) => ({
+                ...d,
+                uploadRateLimitBps: Number(e.target.value),
+              }))
+            }
+          >
+            {RATE_LIMIT_PRESETS.map((p) => (
+              <option key={p.bps} value={p.bps}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="field">
+          <span>Seeding Policy</span>
+          <select
+            className="select"
+            value={draft.seedStopPolicy}
+            onChange={(e) =>
+              setDraft((d) => ({
+                ...d,
+                seedStopPolicy: e.target.value as DownloadPreferences["seedStopPolicy"],
+              }))
+            }
+          >
+            <option value="stop_on_complete">Stop when download completes</option>
+            <option value="ratio">Stop at target ratio</option>
+            <option value="manual">Keep seeding until stopped manually</option>
+          </select>
+        </label>
+
+        {draft.seedStopPolicy === "ratio" && (
+          <label className="field">
+            <span>Target Seed Ratio</span>
+            <input
+              type="number"
+              min={0}
+              step={0.1}
+              value={draft.seedTargetRatio}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  seedTargetRatio: Math.max(0, Number(e.target.value) || 0),
+                }))
+              }
+            />
+          </label>
+        )}
+
+        <label className="field">
+          <span>Listen Port (0 = random)</span>
+          <input
+            type="number"
+            min={0}
+            max={65535}
+            step={1}
+            value={draft.torrentListenPort}
+            onChange={(e) =>
+              setDraft((d) => ({
+                ...d,
+                torrentListenPort: Math.min(
+                  65535,
+                  Math.max(0, Math.round(Number(e.target.value) || 0))
+                ),
+              }))
+            }
+          />
+        </label>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={draft.torrentDhtEnabled}
+            onChange={(e) =>
+              setDraft((d) => ({
+                ...d,
+                torrentDhtEnabled: e.target.checked,
+              }))
+            }
+          />
+          <span>Enable DHT</span>
+        </label>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={draft.torrentAskFileSelection}
+            onChange={(e) =>
+              setDraft((d) => ({
+                ...d,
+                torrentAskFileSelection: e.target.checked,
+              }))
+            }
+          />
+          <span>Ask which files to download for multi-file torrents</span>
+        </label>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={draft.torrentRegisterOsHandler}
+            onChange={(e) =>
+              setDraft((d) => ({
+                ...d,
+                torrentRegisterOsHandler: e.target.checked,
+              }))
+            }
+          />
+          <span>Register WinFetch for magnet links and .torrent files</span>
+        </label>
+
         <div className="modal-actions">
           <button className="btn" onClick={onClose}>
             Cancel

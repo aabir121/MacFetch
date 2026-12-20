@@ -3,7 +3,7 @@
   "name": "MacFetch Download Catcher",
   "version": "1.0.1",
   "description": "Sends Chrome downloads to MacFetch.",
-  "permissions": ["downloads", "nativeMessaging", "storage"],
+  "permissions": ["downloads", "nativeMessaging", "storage", "contextMenus"],
   "background": { "service_worker": "background.js" },
   "action": {
     "default_title": "MacFetch",
