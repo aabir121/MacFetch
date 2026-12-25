@@ -87,7 +87,7 @@ enum DownloadRateLimit: Identifiable {
 }
 
 enum DownloadKind: String, Codable {
-    case http, torrent
+    case http, torrent, youtube
 }
 
 enum DownloadState: String, Codable, CaseIterable {
@@ -148,16 +148,18 @@ final class DownloadRecord {
     var kindRaw: String?
     var infoHash: String?
     var uploadedBytesValue: Int64?
+    var youtubeSpecData: Data?
 
-    init(url: URL, destination: URL, fileName: String? = nil, kind: DownloadKind = .http) {
+    init(url: URL, destination: URL, fileName: String? = nil, kind: DownloadKind = .http, youtubeSpec: YouTubeDownloadSpec? = nil) {
         id = UUID(); urlString = url.absoluteString
         self.fileName = fileName ?? url.lastPathComponent.nilIfEmpty ?? "download"
         destinationPath = destination.path; stateRaw = DownloadState.queued.rawValue
-        totalBytes = 0; downloadedBytes = 0; createdAt = .now
+        totalBytes = youtubeSpec?.estimatedBytes ?? 0; downloadedBytes = 0; createdAt = .now
         startedAt = nil; completedAt = nil; peakSpeed = nil
         kindRaw = kind.rawValue
         infoHash = nil
         uploadedBytesValue = 0
+        youtubeSpecData = youtubeSpec.flatMap { try? JSONEncoder().encode($0) }
     }
 
     var url: URL? { URL(string: urlString) }
@@ -165,6 +167,11 @@ final class DownloadRecord {
     var state: DownloadState { get { DownloadState(rawValue: stateRaw) ?? .queued } set { stateRaw = newValue.rawValue } }
     var kind: DownloadKind { get { DownloadKind(rawValue: kindRaw ?? "http") ?? .http } set { kindRaw = newValue.rawValue } }
     var isTorrent: Bool { kind == .torrent }
+    var isYouTube: Bool { kind == .youtube }
+    var youtubeSpec: YouTubeDownloadSpec? {
+        get { youtubeSpecData.flatMap { try? JSONDecoder().decode(YouTubeDownloadSpec.self, from: $0) } }
+        set { youtubeSpecData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
     var uploadedBytes: Int64 { get { uploadedBytesValue ?? 0 } set { uploadedBytesValue = newValue } }
     var progress: Double { totalBytes > 0 ? min(1, Double(downloadedBytes) / Double(totalBytes)) : 0 }
     var uploadRatio: Double { totalBytes > 0 ? Double(uploadedBytes) / Double(totalBytes) : 0 }

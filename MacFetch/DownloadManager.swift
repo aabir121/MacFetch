@@ -468,12 +468,73 @@ final class DownloadManager: ObservableObject {
         }
     }
 
+    @discardableResult
+    func addYouTube(info: YouTubeVideoInfo, format: YouTubeFormatOption, destinationFolder: URL) -> DownloadRecord? {
+        let baseName = info.title
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeBase = baseName.isEmpty ? info.id : baseName
+        let spec = format.spec(videoID: info.id, title: info.title, baseFileName: safeBase)
+        let fileName = "\(safeBase).\(spec.fileExtension)"
+        let destination = destinationFolder.appendingPathComponent(fileName)
+        let record = DownloadRecord(url: info.webpageURL, destination: destination, fileName: destination.lastPathComponent, kind: .youtube, youtubeSpec: spec)
+        context.insert(record)
+        save()
+        refresh()
+        startQueued()
+        return record
+    }
+
     private func startQueued() {
-        while jobs.count < maxConcurrentDownloads, let record = records.first(where: { $0.kind == .http && $0.state == .queued && jobs[$0.id] == nil }) { run(record) }
+        while jobs.count < maxConcurrentDownloads, let record = records.first(where: { ($0.kind == .http || $0.kind == .youtube) && $0.state == .queued && jobs[$0.id] == nil }) { run(record) }
     }
 
     private func run(_ record: DownloadRecord) {
         record.state = .downloading; record.startedAt = record.startedAt ?? .now; record.completedAt = nil; save(); refresh()
+        if record.kind == .youtube, let spec = record.youtubeSpec {
+            jobs[record.id] = Task { [weak self] in
+                guard let self, let url = record.url else { return }
+                do {
+                    let savedURL = try await YouTubeService.shared.download(
+                        pageURL: url,
+                        destinationFolder: record.destinationURL.deletingLastPathComponent(),
+                        spec: spec,
+                        connections: self.maxConnections,
+                        rateLimit: self.rateLimit.bytesPerSecond,
+                        onProgress: { [weak self, weak record] downloaded, total in
+                            Task { @MainActor in
+                                guard let self, let record else { return }
+                                if let total, total > 0 { record.totalBytes = total }
+                                record.downloadedBytes = max(record.downloadedBytes, downloaded)
+                                if Date().timeIntervalSince(self.lastProgressUpdate) > 0.25 {
+                                    self.lastProgressUpdate = .now
+                                    self.refresh()
+                                }
+                            }
+                        }
+                    )
+                    record.destinationPath = savedURL.path
+                    record.fileName = savedURL.lastPathComponent
+                    if let attrs = try? FileManager.default.attributesOfItem(atPath: savedURL.path),
+                       let size = (attrs[.size] as? NSNumber)?.int64Value {
+                        record.totalBytes = size
+                        record.downloadedBytes = size
+                    }
+                    record.state = .completed
+                    record.errorMessage = nil
+                    record.completedAt = .now
+                } catch is CancellationError { return }
+                catch {
+                    record.state = .failed
+                    record.errorMessage = error.localizedDescription
+                    record.completedAt = .now
+                }
+                self.connectionStats[record.id] = nil
+                self.save(); self.jobs[record.id] = nil; self.refresh(); self.startQueued()
+            }
+            return
+        }
         jobs[record.id] = Task { [weak self] in
             guard let self, let url = record.url else { return }
             do {

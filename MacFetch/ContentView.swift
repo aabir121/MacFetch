@@ -207,7 +207,7 @@ struct ContentView: View {
                 .navigationTitle(section)
             }
         }
-        .sheet(isPresented: $showingAdd) { AddDownloadView() }
+        .sheet(isPresented: $showingAdd) { AddDownloadView(manager: manager) }
         .sheet(item: $manager.pendingTorrentFileSelection) { request in
             TorrentFileSelectView(request: request).environmentObject(manager)
         }
@@ -369,48 +369,6 @@ struct DownloadGroup: Identifiable {
 struct DownloadRow: View {
     @EnvironmentObject private var manager: DownloadManager; let record: DownloadRecord; @Binding var selected: DownloadRecord?
     var body: some View { HStack { Image(systemName: record.state == .completed ? "doc.fill" : record.state == .failed ? "exclamationmark.circle" : "arrow.down.doc").font(.title2).foregroundStyle(record.state == .failed ? Color.red : Color.accentColor); VStack(alignment: .leading) { Text(record.fileName).lineLimit(1).help(record.fileName); if record.state == .downloading || record.state == .queued || record.state == .paused { ProgressView(value: record.progress) }; Text("\(Int(record.progress * 100))% • \(record.state.label)").font(.caption).foregroundStyle(record.state == .failed ? Color.red : Color.secondary); if let errorMessage = record.errorMessage, record.state == .failed { Text(errorMessage).font(.caption2).foregroundStyle(Color.red).lineLimit(2) } }; Spacer(); if record.state == .downloading { Button("Pause", systemImage: "pause.fill") { manager.pause(record) }.buttonStyle(.borderless) } else if record.state == .paused || record.state == .queued { Button("Start", systemImage: "play.fill") { manager.start(record) }.buttonStyle(.borderless) } else if record.state == .failed { Button("Retry", systemImage: "arrow.clockwise") { manager.retry(record) }.buttonStyle(.borderless) } }.padding(.vertical, 6).contentShape(Rectangle()).onTapGesture { selected = record }.contextMenu { Button("Open") { manager.open(record) }; Button("Show in Finder") { manager.reveal(record) }; if record.state == .failed || record.state == .paused { Button("Retry") { manager.retry(record) } }; if record.state == .downloading { Button("Cancel", role: .destructive) { manager.cancel(record) } }; Button("Remove from list", role: .destructive) { manager.remove(record) } } }
-}
-
-struct AddDownloadView: View {
-    @EnvironmentObject private var manager: DownloadManager; @Environment(\.dismiss) private var dismiss; @State private var text = ""
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Add download").font(.title2)
-            TextField("https://example.com/file.zip or magnet:?xt=…", text: $text)
-            Button("Choose .torrent file…") {
-                let panel = NSOpenPanel()
-                panel.allowedContentTypes = [UTType(filenameExtension: "torrent") ?? .data]
-                panel.allowsMultipleSelection = false
-                panel.canChooseDirectories = false
-                if panel.runModal() == .OK, let url = panel.url {
-                    manager.add(url: url, destinationFolder: ContentView.downloadsFolder)
-                    dismiss()
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                Button("Download") { submit() }.keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24)
-        .frame(width: 440)
-    }
-
-    private func submit() {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https", "magnet"].contains(scheme) {
-            manager.add(url: url, destinationFolder: ContentView.downloadsFolder)
-            dismiss()
-        } else if trimmed.hasSuffix(".torrent") {
-            let url = URL(fileURLWithPath: trimmed)
-            if FileManager.default.fileExists(atPath: url.path) {
-                manager.add(url: url, destinationFolder: ContentView.downloadsFolder)
-                dismiss()
-            }
-        }
-    }
 }
 
 struct CustomRateLimitView: View {

@@ -91,26 +91,31 @@ fn build_target_url(url: &str, filename: Option<&str>) -> String {
 fn launch_target(target: &str) {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let app_exe = dir.join("WinFetch.exe");
-            if app_exe.exists() {
-                let _ = Command::new(app_exe)
-                    .arg(target)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn();
-                return;
+            for candidate in ["WinFetch.exe", "winfetch.exe"] {
+                let app_exe = dir.join(candidate);
+                if app_exe.exists() {
+                    let _ = Command::new(app_exe)
+                        .arg(target)
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn();
+                    return;
+                }
             }
         }
     }
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let _ = Command::new("cmd")
             .arg("/C")
             .arg("start")
             .arg("")
-            .arg(format!("\"{target}\""))
+            .arg(target)
+            .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
