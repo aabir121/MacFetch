@@ -1,10 +1,86 @@
 <!doctype html>
-<html>
-<head><meta charset="utf-8"><title>MacFetch</title><link rel="stylesheet" href="popup.css"></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>MacFetch / WinFetch</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
 <body>
-  <div class="brand"><img src="icon48.png" alt=""><div><strong>MacFetch</strong><span>Chrome bridge</span></div></div>
-  <p id="status">Watching Chrome downloads.</p>
-  <button id="test">Send test download</button>
+  <div class="panel">
+    <header class="header">
+      <div class="brand">
+        <img src="icon48.png" alt="App icon" class="brand-icon">
+        <div class="brand-text">
+          <div class="brand-row">
+            <strong id="app-name">MacFetch</strong>
+            <span class="version" id="version">v1.1.0</span>
+          </div>
+          <span class="subtitle" id="platform-label">Browser bridge</span>
+        </div>
+      </div>
+      <span class="status-pill" id="status-pill">Active</span>
+    </header>
+
+    <section class="hero-card" id="hero-card">
+      <div class="hero-copy">
+        <div class="hero-title" id="mode-title">Send downloads to app</div>
+        <div class="hero-desc" id="mode-desc">New downloads are intercepted and sent to your desktop app.</div>
+      </div>
+      <label class="switch" aria-label="Toggle download interception">
+        <input type="checkbox" id="toggle-enabled" checked>
+        <span class="slider"></span>
+      </label>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Interception Rules</div>
+      <label class="row-toggle">
+        <div>
+          <div class="row-title">Torrents &amp; magnet links</div>
+          <div class="row-desc">Route .torrent files and magnets to the app</div>
+        </div>
+        <input type="checkbox" id="toggle-torrents" class="mini-switch" checked>
+      </label>
+      <label class="row-toggle">
+        <div>
+          <div class="row-title">Alt-click native bypass</div>
+          <div class="row-desc" id="alt-hint">Hold Alt / Option + click to use browser download</div>
+        </div>
+        <input type="checkbox" id="toggle-alt-bypass" class="mini-switch" checked>
+      </label>
+      <div class="site-row" id="site-row" hidden>
+        <div class="site-info">
+          <span class="row-title">Current site</span>
+          <span class="site-host" id="current-host">example.com</span>
+        </div>
+        <button type="button" id="toggle-site-btn" class="chip-btn">Bypass site</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Send URL or Magnet</div>
+      <form id="send-form" class="send-form">
+        <input type="text" id="url-input" placeholder="https://... or magnet:?xt=..." autocomplete="off">
+        <button type="submit" id="send-btn" class="btn-primary">Send</button>
+      </form>
+      <div class="feedback" id="feedback" hidden></div>
+    </section>
+
+    <section class="section">
+      <div class="section-header">
+        <span class="section-title">Recent Activity</span>
+        <button type="button" id="clear-recent" class="link-btn">Clear</button>
+      </div>
+      <div id="recent-list" class="recent-list">
+        <div class="empty-state">No recent downloads yet.</div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <button type="button" id="test-btn" class="btn-secondary">Test bridge</button>
+      <span class="footer-note" id="bridge-status">Ready</span>
+    </footer>
+  </div>
   <script src="popup.js"></script>
 </body>
 </html>

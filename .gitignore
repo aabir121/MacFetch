@@ -5,10 +5,21 @@ target/
 *.xcuserstate
 xcuserdata/
 
-# macOS
+# macOS / Windows
 .DS_Store
+Thumbs.db
+desktop.ini
+
+# Build & distribution outputs
+dist/
+*.zip
+
+# Node / Web
+node_modules/
+npm-debug.log*
 
 # Local tooling and generated artifacts
 .swiftpm/
 .codegraph/
 .agents/
+.superpowers/
